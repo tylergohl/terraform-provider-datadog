@@ -493,7 +493,12 @@ func (r *onCallTeamRoutingRulesResource) stateFromResponse(resp *datadogV2.TeamR
 						if v, ok := cc["include_source"].(bool); ok {
 							ccModel.IncludeSource = types.BoolValue(v)
 						}
-						slack.CustomizableContent = ccModel
+						// Skip if the API echoed an empty object — otherwise state would
+						// surface a present-but-null block and produce spurious diffs
+						// against configs that don't declare customizable_content.
+						if !ccModel.IncludeDescription.IsNull() || !ccModel.IncludeSource.IsNull() {
+							slack.CustomizableContent = ccModel
+						}
 					}
 				}
 				stateActions = append(stateActions, &teamRuleActionModel{Slack: slack})
@@ -592,8 +597,11 @@ func (r *onCallTeamRoutingRulesResource) teamRoutingRulesRequestFromModel(state 
 					if !plannedAction.Slack.CustomizableContent.IncludeSource.IsNull() {
 						cc["include_source"] = plannedAction.Slack.CustomizableContent.IncludeSource.ValueBool()
 					}
-					action.SendSlackMessageAction.AdditionalProperties = map[string]interface{}{
-						"customizable_content": cc,
+					if len(cc) > 0 {
+						if action.SendSlackMessageAction.AdditionalProperties == nil {
+							action.SendSlackMessageAction.AdditionalProperties = map[string]interface{}{}
+						}
+						action.SendSlackMessageAction.AdditionalProperties["customizable_content"] = cc
 					}
 				}
 			}
